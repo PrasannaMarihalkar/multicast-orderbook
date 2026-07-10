@@ -175,8 +175,4 @@ Running `./demo 15 300` on a local machine:
 
 ---
 
-## Part of a Series
 
-- [tcp-latency-lab](https://github.com/PrasannaMarihalkar/tcp-latency-lab) — TCP latency benchmarking and socket optimization
-- [udp-gap-detector](https://github.com/PrasannaMarihalkar/udp-gap-detector) — UDP sequence tracking and gap detection
-- multicast-orderbook — this repo
