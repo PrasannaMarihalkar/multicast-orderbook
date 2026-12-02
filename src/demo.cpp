@@ -53,7 +53,6 @@ static void exchange_thread(int duration_s, int rate_pps,
             snap.asks[i] = {price_dist(mid + 0.05 + i*0.01, 0.005), qty_dist()};
         }
         sendto(fd, &snap, sizeof(snap), 0, (struct sockaddr*)&dst, sizeof(dst));
-        seq++;
     }
 
     ready.store(true);
@@ -125,7 +124,6 @@ static void exchange_thread(int duration_s, int rate_pps,
                 snap.asks[i] = {price_dist(mid + 0.05 + i*0.01, 0.005), qty_dist()};
             }
             sendto(fd, &snap, sizeof(snap), 0, (struct sockaddr*)&dst, sizeof(dst));
-            seq++;
             next_snap = now_ns() + 3'000'000'000LL;
         }
 
@@ -193,33 +191,45 @@ int main(int argc, char* argv[]) {
         }
 
         if (n < static_cast<ssize_t>(sizeof(MsgHeader))) continue;
-        const MsgHeader* hdr = reinterpret_cast<const MsgHeader*>(buf);
+        MsgHeader hdr{};
+        std::memcpy(&hdr, buf, sizeof(MsgHeader));
 
         // Gap detection
-        if (seq_init && hdr->seq > expected) {
-            gap_count += hdr->seq - expected;
+        if (seq_init && hdr.seq > expected) {
+            gap_count += hdr.seq - expected;
         }
         if (!seq_init) { seq_init = true; }
-        expected = hdr->seq + 1;
+        expected = hdr.seq + 1;
 
         msg_count++;
 
-        switch (hdr->msg_type) {
+        switch (hdr.msg_type) {
             case MSG_ADD_ORDER:
-                if (got_snap && n >= static_cast<ssize_t>(sizeof(MsgAddOrder)))
-                    book.add_order(*reinterpret_cast<const MsgAddOrder*>(buf));
+                if (got_snap && n >= static_cast<ssize_t>(sizeof(MsgAddOrder))) {
+                    MsgAddOrder msg{};
+                    std::memcpy(&msg, buf, sizeof(msg));
+                    book.add_order(msg);
+                }
                 break;
             case MSG_CANCEL_ORDER:
-                if (got_snap && n >= static_cast<ssize_t>(sizeof(MsgCancelOrder)))
-                    book.cancel_order(*reinterpret_cast<const MsgCancelOrder*>(buf));
+                if (got_snap && n >= static_cast<ssize_t>(sizeof(MsgCancelOrder))) {
+                    MsgCancelOrder msg{};
+                    std::memcpy(&msg, buf, sizeof(msg));
+                    book.cancel_order(msg);
+                }
                 break;
             case MSG_EXECUTE:
-                if (got_snap && n >= static_cast<ssize_t>(sizeof(MsgExecute)))
-                    book.execute(*reinterpret_cast<const MsgExecute*>(buf));
+                if (got_snap && n >= static_cast<ssize_t>(sizeof(MsgExecute))) {
+                    MsgExecute msg{};
+                    std::memcpy(&msg, buf, sizeof(msg));
+                    book.execute(msg);
+                }
                 break;
             case MSG_SNAPSHOT:
                 if (n >= static_cast<ssize_t>(sizeof(MsgSnapshot))) {
-                    book.apply_snapshot(*reinterpret_cast<const MsgSnapshot*>(buf));
+                    MsgSnapshot msg{};
+                    std::memcpy(&msg, buf, sizeof(msg));
+                    book.apply_snapshot(msg);
                     got_snap = true;
                 }
                 break;

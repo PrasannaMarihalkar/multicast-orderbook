@@ -80,6 +80,7 @@ struct MsgHeader {
     int64_t ts_ns;      // exchange timestamp, nanoseconds
     uint8_t msg_type;   // one of MsgType above
     uint8_t symbol[6];  // ticker, null-padded e.g. "AAPL\0\0"
+    uint8_t reserved;   // pads MsgHeader to 24 bytes for natural 8-byte alignment
 };
 
 // ── Add Order ─────────────────────────────────────────────────────────────────

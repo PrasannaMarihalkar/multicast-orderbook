@@ -44,8 +44,8 @@ struct GapTracker {
 
         if (seq < expected) {
             // Either duplicate or out-of-order arrival
-            if (seq < expected - 1000) duplicates++;   // way out of range = dup
-            else                       out_of_order++;
+            if (expected > 1000 && seq < expected - 1000) duplicates++;   // way out of range = dup
+            else                                          out_of_order++;
             return 0;
         }
 
@@ -75,41 +75,50 @@ static void dispatch(const uint8_t* buf, size_t len,
 
     if (len < sizeof(MsgHeader)) return;
 
-    const MsgHeader* hdr = reinterpret_cast<const MsgHeader*>(buf);
-    uint64_t missing = gaps.on_seq(hdr->seq);
+    MsgHeader hdr{};
+    std::memcpy(&hdr, buf, sizeof(MsgHeader));
+    uint64_t missing = gaps.on_seq(hdr.seq);
 
     // Large gap — we can't rely on incremental updates being consistent.
     // Wait for the next snapshot to reset our book state.
     // In a real system you'd also request retransmission here.
     if (missing > 50 && got_snapshot) {
         std::cout << YLW << "\n  [gap] missing " << missing
-                  << " messages at seq " << hdr->seq
+                  << " messages at seq " << hdr.seq
                   << " — waiting for snapshot\n" << RST;
         got_snapshot = false;  // flag: ignore incremental until snapshot
     }
 
-    switch (hdr->msg_type) {
+    switch (hdr.msg_type) {
         case MSG_ADD_ORDER: {
             if (len < sizeof(MsgAddOrder)) break;
             if (!got_snapshot) break;  // skip incrementals until we have a baseline
-            book.add_order(*reinterpret_cast<const MsgAddOrder*>(buf));
+            MsgAddOrder msg{};
+            std::memcpy(&msg, buf, sizeof(msg));
+            book.add_order(msg);
             break;
         }
         case MSG_CANCEL_ORDER: {
             if (len < sizeof(MsgCancelOrder)) break;
             if (!got_snapshot) break;
-            book.cancel_order(*reinterpret_cast<const MsgCancelOrder*>(buf));
+            MsgCancelOrder msg{};
+            std::memcpy(&msg, buf, sizeof(msg));
+            book.cancel_order(msg);
             break;
         }
         case MSG_EXECUTE: {
             if (len < sizeof(MsgExecute)) break;
             if (!got_snapshot) break;
-            book.execute(*reinterpret_cast<const MsgExecute*>(buf));
+            MsgExecute msg{};
+            std::memcpy(&msg, buf, sizeof(msg));
+            book.execute(msg);
             break;
         }
         case MSG_SNAPSHOT: {
             if (len < sizeof(MsgSnapshot)) break;
-            book.apply_snapshot(*reinterpret_cast<const MsgSnapshot*>(buf));
+            MsgSnapshot msg{};
+            std::memcpy(&msg, buf, sizeof(msg));
+            book.apply_snapshot(msg);
             got_snapshot = true;
             snap_count++;
             break;
