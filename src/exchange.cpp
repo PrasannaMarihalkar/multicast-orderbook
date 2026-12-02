@@ -151,7 +151,6 @@ public:
                 msg.order_id     = oid;
                 msg.cancelled_qty = market_.order_size();
                 sendto(fd, &msg, sizeof(msg), 0, (struct sockaddr*)&dst, sizeof(dst));
-                seq_++;
             }
             else if (!live_orders_.empty()) {
                 // Execute against a random live order
@@ -166,7 +165,6 @@ public:
                     ? market_.ask_price(0)
                     : market_.bid_price(0);
                 sendto(fd, &msg, sizeof(msg), 0, (struct sockaddr*)&dst, sizeof(dst));
-                seq_++;
             }
 
             msgs_sent++;
@@ -175,7 +173,7 @@ public:
             if (interval_us > 0) sleep_us(interval_us);
 
             // Progress every 5 seconds
-            if (msgs_sent % (rate_pps_ * 5) == 0) {
+            if (rate_pps_ > 0 && msgs_sent % (rate_pps_ * 5) == 0) {
                 double elapsed = (now_ns() - t_start) / 1e9;
                 std::cout << DIM << "  [exchange] " << msgs_sent << " msgs in "
                           << std::fixed << std::setprecision(1) << elapsed << "s"
@@ -238,7 +236,6 @@ private:
             msg.asks[i].qty   = market_.order_size();
         }
         sendto(fd, &msg, sizeof(msg), 0, (struct sockaddr*)&dst, sizeof(dst));
-        seq_++;
     }
 
     void send_heartbeat(int fd, const struct sockaddr_in& dst) {
@@ -246,7 +243,6 @@ private:
         fill_header(msg.hdr, MSG_HEARTBEAT);
         msg.last_seq = seq_ - 1;
         sendto(fd, &msg, sizeof(msg), 0, (struct sockaddr*)&dst, sizeof(dst));
-        seq_++;
     }
 };
 

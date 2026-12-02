@@ -73,11 +73,13 @@ public:
 
     // ── Cancel an order (full or partial) ────────────────────────────────────
     void cancel_order(const MsgCancelOrder& msg) {
-        auto it = order_map_.find(msg.order_id);
+        const OrderID  oid  = msg.order_id;
+        const Quantity cqty = msg.cancelled_qty;
+        auto it = order_map_.find(oid);
         if (it == order_map_.end()) return;  // unknown order — maybe we missed add
 
         Order& o = it->second;
-        Quantity remove = std::min(msg.cancelled_qty, o.qty);
+        Quantity remove = std::min(cqty, o.qty);
         o.qty -= remove;
 
         if (o.side == BID) {
@@ -98,11 +100,15 @@ public:
 
     // ── Execute against an order ──────────────────────────────────────────────
     void execute(const MsgExecute& msg) {
-        auto it = order_map_.find(msg.order_id);
+        const OrderID  oid  = msg.order_id;
+        const Quantity eqty = msg.executed_qty;
+        const Price    epx  = msg.execution_price;
+        const int64_t  ets  = msg.hdr.ts_ns;
+        auto it = order_map_.find(oid);
         if (it == order_map_.end()) return;
 
         Order& o = it->second;
-        Quantity exec = std::min(msg.executed_qty, o.qty);
+        Quantity exec = std::min(eqty, o.qty);
         o.qty -= exec;
 
         if (o.side == BID) {
@@ -118,7 +124,7 @@ public:
         }
         if (o.qty == 0) order_map_.erase(it);
 
-        Trade t{msg.execution_price, exec, msg.hdr.ts_ns, 0};
+        Trade t{epx, exec, ets, 0};
         recent_trades_.push_back(t);
         if (recent_trades_.size() > 20) recent_trades_.erase(recent_trades_.begin());
 
@@ -133,14 +139,20 @@ public:
     void apply_snapshot(const MsgSnapshot& msg) {
         bids_.clear();
         asks_.clear();
-        // Note: order_map_ is NOT cleared — individual orders not in snapshot
-        // will still be tracked when we get cancel/execute for them.
-        // In a real system you'd age them out.
+        order_map_.clear();
 
-        for (int i = 0; i < msg.bid_levels; ++i)
-            if (msg.bids[i].qty > 0) bids_[msg.bids[i].price] = msg.bids[i].qty;
-        for (int i = 0; i < msg.ask_levels; ++i)
-            if (msg.asks[i].qty > 0) asks_[msg.asks[i].price] = msg.asks[i].qty;
+        const int n_bids = (msg.bid_levels <= 10) ? static_cast<int>(msg.bid_levels) : 10;
+        const int n_asks = (msg.ask_levels <= 10) ? static_cast<int>(msg.ask_levels) : 10;
+        for (int i = 0; i < n_bids; ++i) {
+            const Price    px = msg.bids[i].price;
+            const Quantity q  = msg.bids[i].qty;
+            if (q > 0) bids_[px] = q;
+        }
+        for (int i = 0; i < n_asks; ++i) {
+            const Price    px = msg.asks[i].price;
+            const Quantity q  = msg.asks[i].qty;
+            if (q > 0) asks_[px] = q;
+        }
 
         snapshots_applied_++;
     }

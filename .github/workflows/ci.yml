@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'portfolio/**']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build all targets (-Werror) and run sanitized unit tests
+        run: |
+          make clean
+          make all
+          make test
+      - name: Run TSan unit test
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fsanitize=thread -Isrc tests/test_order_book.cpp -o /tmp/test_ob_tsan -lpthread
+          /tmp/test_ob_tsan
+      - name: Smoke test live multicast demo
+        run: ./demo 2 200
